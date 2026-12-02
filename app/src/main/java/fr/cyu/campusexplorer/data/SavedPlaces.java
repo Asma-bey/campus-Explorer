@@ -8,9 +8,7 @@ import java.util.List;
 
 /**
  * Les lieux enregistres par l'utilisateur, gardes dans les SharedPreferences
- * (comme le nom et l'email au TP2) : quelques entiers ne justifient pas une base SQLite.
- *
- * Stockage : une chaine "3,1,4" pour garder l'ordre d'ajout (un Set ne le garde pas).
+
  */
 public final class SavedPlaces {
 
@@ -31,7 +29,6 @@ public final class SavedPlaces {
             try {
                 ids.add(Integer.parseInt(part));
             } catch (NumberFormatException ignored) {
-                // valeur abimee : on l'ignore plutot que de planter
             }
         }
         return ids;
@@ -41,7 +38,8 @@ public final class SavedPlaces {
         return ids().contains(placeId);
     }
 
-    /** Ajoute le lieu s'il n'y est pas, le retire sinon. Renvoie true si le lieu est maintenant enregistre. */
+    /** Ajoute le lieu s'il n'y est pas, le retire sinon.
+     *  Renvoie true si le lieu est maintenant enregistre. */
     public boolean toggle(int placeId) {
         List<Integer> ids = ids();
         boolean nowSaved;

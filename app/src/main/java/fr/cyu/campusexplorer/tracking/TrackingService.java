@@ -33,12 +33,16 @@ import fr.cyu.campusexplorer.data.SessionDb;
 /**
  * Service au premier plan qui enregistre un parcours.
  *
- * - Il ne tourne QUE pendant une session lancee par l'utilisateur (bouton "Demarrer le suivi").
+ * - Il ne tourne QUE pendant une session lancee par l'utilisateur (bouton
+ * "Demarrer le suivi").
  * - Une notification permanente montre qu'il est actif, avec un bouton ARRETER.
- * - Il recoit les positions GPS meme quand l'ecran est eteint ou qu'une autre appli est ouverte.
- * - A l'arret, il enregistre le resume dans SQLite, coupe le GPS et se detruit.
+ * - Il recoit les positions GPS meme quand l'ecran est eteint ou qu'une autre
+ * appli est ouverte.
+ * - A l'arret, il enregistre le resume dans SQLite, coupe le GPS et se
+ * detruit.
  *
- * Son cycle de vie est independant de MapActivity : quitter la carte n'arrete pas la session.
+ * Son cycle de vie est independant de MapActivity : quitter la carte
+ * n'arrete pas la session.
  */
 public class TrackingService extends Service {
 
@@ -85,7 +89,8 @@ public class TrackingService extends Service {
         }
     };
 
-    /** Demarre une session. A appeler depuis un ecran au premier plan, permission accordee. */
+    /** Demarre une session. A appeler depuis un ecran au premier plan,
+     * permission accordee. */
     public static void start(Context context) {
         Intent intent = new Intent(context, TrackingService.class).setAction(ACTION_START);
         ContextCompat.startForegroundService(context, intent);
@@ -148,7 +153,8 @@ public class TrackingService extends Service {
         try {
             locationManager.removeUpdates(listener);
             boolean any = false;
-            // le GPS est le capteur principal ; le reseau complete a l'interieur des batiments
+            // le GPS est le capteur principal ;
+            // le reseau complete a l'interieur des batiments
             if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,
                         MIN_TIME_MS, MIN_DISTANCE_M, listener, Looper.getMainLooper());
@@ -211,7 +217,8 @@ public class TrackingService extends Service {
     }
 
     private void createChannel() {
-        // obligatoire depuis Android 8 (notre minSdk) ; importance basse : visible, mais sans son
+        // obligatoire depuis Android 8 (notre minSdk) ;
+        // importance basse : visible, mais sans son
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                 getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW);
         channel.setDescription(getString(R.string.channel_description));

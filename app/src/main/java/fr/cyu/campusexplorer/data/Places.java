@@ -8,12 +8,7 @@ import java.util.List;
 import fr.cyu.campusexplorer.R;
 
 /**
- * Les lieux predefinis du campus, embarques dans l'application.
- *
- * Les 4 premiers sont ceux de la maquette Figma ; les 3 suivants completent la carte.
- * Les textes sont dans res/values/places.xml (anglais) et res/values-fr/places.xml (francais).
- * Coordonnees relevees dans OpenStreetMap (Nominatim et Overpass, 6 novembre 2026) :
- * pour en ajouter un, chercher le lieu sur openstreetmap.org, clic droit > "Afficher l'adresse".
+ * Les lieux predefinis du campus,
  */
 public final class Places {
 

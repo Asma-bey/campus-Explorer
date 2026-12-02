@@ -56,7 +56,8 @@ public class SessionDb extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // version 1 seulement pour l'instant ; une version 2 ferait un ALTER TABLE pour garder l'historique
+        // version 1 seulement pour l'instant ; une version 2 ferait un ALTER TABLE pour
+        // garder l'historique
     }
 
     public long insert(long startTime, long durationSeconds, double distanceMeters) {
