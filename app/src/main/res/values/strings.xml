@@ -105,6 +105,8 @@
     <string name="saved_history">My latest walks</string>
     <string name="saved_history_empty">No walk yet. Tap “Start tracking” on the map.</string>
     <string name="session_title">Campus walk</string>
+    <!-- a walk recorded towards a place -->
+    <string name="session_to">Walk to %1$s</string>
     <string name="session_duration">%1$d min %2$02d s</string>
     <string name="session_active_title">Tracking on</string>
     <string name="session_active_text">Your walk is being recorded in the background.</string>
@@ -114,6 +116,7 @@
     <string name="channel_description">Notification shown while a walk is being recorded.</string>
     <string name="notif_title">Location tracking on</string>
     <string name="notif_text">Your walk on the campus is being recorded.</string>
+    <string name="notif_text_to">On your way to %1$s: your walk is being recorded.</string>
     <string name="notif_stop">STOP</string>
 
     <!-- guidance to a place -->
@@ -129,6 +132,13 @@
     <!-- "450 m · arrival 14:32" -->
     <string name="nav_info">%1$s · arrival %2$s</string>
     <string name="nav_arrived">You have arrived: %1$s</string>
+    <!-- trip: start = current location, arrival = a chosen place -->
+    <string name="trip_choose_title">Where are you going?</string>
+    <string name="trip_free">No destination (free walk)</string>
+    <!-- "Library · 350 m" -->
+    <string name="trip_item">%1$s · %2$s</string>
+    <!-- "You have arrived at Library: 350 m in 5 min" -->
+    <string name="trip_arrived">You have arrived at %1$s: %2$s in %3$d min</string>
     <!-- "Turn left onto Rue X" -->
     <string name="nav_onto">%1$s onto %2$s</string>
     <string name="nav_head">Head %1$s</string>

@@ -28,7 +28,10 @@ import androidx.core.content.ContextCompat;
 
 import fr.cyu.campusexplorer.MapActivity;
 import fr.cyu.campusexplorer.R;
+import fr.cyu.campusexplorer.data.Place;
+import fr.cyu.campusexplorer.data.Places;
 import fr.cyu.campusexplorer.data.SessionDb;
+import fr.cyu.campusexplorer.navigation.Guidance;
 
 /**
  * Service au premier plan qui enregistre un parcours.
@@ -36,6 +39,8 @@ import fr.cyu.campusexplorer.data.SessionDb;
  * - Il ne tourne QUE pendant une session lancee par l'utilisateur (bouton "Demarrer le suivi").
  *- Une notification permanente montre qu'il est actif, avec un bouton ARRETER.
  * - Il recoit les positions GPS meme quand l'ecran est eteint ou qu'une autre appli est ouverte.
+ * - Avec une destination : le depart est la position actuelle, l'arrivee le lieu choisi ;
+ *   a moins de 20 m du lieu, la session s'arrete toute seule, meme ecran eteint.
  * - A l'arret, il enregistre le resume dans SQLite, coupe le GPS et se detruit.
  *
  * Son cycle de vie est independant de MapActivity : quitter la carte n'arrete pas la session.
@@ -46,6 +51,8 @@ public class TrackingService extends Service {
 
     public static final String ACTION_START = "fr.cyu.campusexplorer.action.START_TRACKING";
     public static final String ACTION_STOP = "fr.cyu.campusexplorer.action.STOP_TRACKING";
+    /** la carte a vu l'utilisateur arriver sur l'itineraire : fin du parcours, arrivee atteinte */
+    public static final String ACTION_ARRIVE = "fr.cyu.campusexplorer.action.ARRIVE";
 
     /** diffuse a chaque nouvelle position, et a l'arret, pour mettre a jour l'ecran de la carte */
     public static final String BROADCAST_UPDATE = "fr.cyu.campusexplorer.TRACKING_UPDATE";
@@ -59,6 +66,10 @@ public class TrackingService extends Service {
     /** a l'arret de la session : le resume, pour le message de fin */
     public static final String EXTRA_METERS = "meters";
     public static final String EXTRA_SECONDS = "seconds";
+    /** id du lieu d'arrivee (Intent de demarrage et message de fin), -1 sans destination */
+    public static final String EXTRA_DESTINATION = "destination";
+    /** a l'arret : true si l'utilisateur a atteint sa destination */
+    public static final String EXTRA_ARRIVED = "arrived";
 
     private static final String CHANNEL_ID = "tracking";
     private static final int NOTIFICATION_ID = 42;
@@ -118,10 +129,12 @@ public class TrackingService extends Service {
      * un service durable que si elle promet de le passer au premier plan (startForeground) dans
      * les 5 secondes, ce que fait onStartCommand.
      *
-     * @param context l'ecran appelant (MapActivity)
+     * @param context       l'ecran appelant (MapActivity)
+     * @param destinationId lieu d'arrivee (le depart est la position actuelle), -1 sans destination
      */
-    public static void start(Context context) {
-        Intent intent = new Intent(context, TrackingService.class).setAction(ACTION_START);
+    public static void start(Context context, int destinationId) {
+        Intent intent = new Intent(context, TrackingService.class).setAction(ACTION_START)
+                .putExtra(EXTRA_DESTINATION, destinationId);
         ContextCompat.startForegroundService(context, intent);
     }
 
@@ -134,6 +147,15 @@ public class TrackingService extends Service {
      */
     public static void stop(Context context) {
         Intent intent = new Intent(context, TrackingService.class).setAction(ACTION_STOP);
+        context.startService(intent);
+    }
+
+    /**
+     * Termine la session parce que l'utilisateur est arrive (vu par le guidage de la carte).
+     * Le service fait aussi ce test lui-meme dans onNewLocation, pour le cas ecran eteint.
+     */
+    public static void arrive(Context context) {
+        Intent intent = new Intent(context, TrackingService.class).setAction(ACTION_ARRIVE);
         context.startService(intent);
     }
 
@@ -157,8 +179,8 @@ public class TrackingService extends Service {
         String action = intent != null ? intent.getAction() : null;
         Log.d(TAG, "onStartCommand " + action);
 
-        if (ACTION_STOP.equals(action)) {
-            finishSession();
+        if (ACTION_STOP.equals(action) || ACTION_ARRIVE.equals(action)) {
+            finishSession(ACTION_ARRIVE.equals(action));
             return START_NOT_STICKY;
         }
 
@@ -172,7 +194,8 @@ public class TrackingService extends Service {
         // deux horloges : elapsedRealtime pour mesurer la duree (elle ne recule jamais, meme si
         // l'utilisateur change l'heure), currentTimeMillis pour dater le parcours dans l'historique
         if (!TrackingState.isRunning()) {
-            TrackingState.start(SystemClock.elapsedRealtime(), System.currentTimeMillis());
+            int destination = intent != null ? intent.getIntExtra(EXTRA_DESTINATION, -1) : -1;
+            TrackingState.start(SystemClock.elapsedRealtime(), System.currentTimeMillis(), destination);
             anchor = null;
             lastGpsFix = 0;
         }
@@ -223,7 +246,7 @@ public class TrackingService extends Service {
             }
         } catch (SecurityException e) {
             Log.e(TAG, "Permission retiree pendant le suivi", e);
-            finishSession();
+            finishSession(false);
         }
     }
 
@@ -286,6 +309,18 @@ public class TrackingService extends Service {
         }
         TrackingState.setPosition(location.getLatitude(), location.getLongitude());
 
+        // point d'arrivee atteint : le parcours se termine tout seul, meme si la carte est cachee
+        Place destination = Places.byId(TrackingState.destinationId());
+        if (destination != null) {
+            float[] toArrival = new float[1];
+            Location.distanceBetween(location.getLatitude(), location.getLongitude(),
+                    destination.lat, destination.lng, toArrival);
+            if (toArrival[0] < Guidance.ARRIVED_METERS) {
+                finishSession(true);
+                return;
+            }
+        }
+
         // la notification affiche la distance a jour (inutile de la refaire si rien n'a change)
         if (counted) {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -314,27 +349,34 @@ public class TrackingService extends Service {
         return location.hasAccuracy() ? location.getAccuracy() : 20f;
     }
 
-    /** Arret : enregistre le resume, libere le GPS, retire la notification, detruit le service. */
-    private void finishSession() {
+    /**
+     * Arret : enregistre le resume, libere le GPS, retire la notification, detruit le service.
+     *
+     * @param arrived true si l'utilisateur a atteint le point d'arrivee
+     */
+    private void finishSession(boolean arrived) {
         locationManager.removeUpdates(listener);
 
-        long seconds = 0;
-        double meters = 0;
+        // deja arretee (arrivee vue par le service puis par la carte) : pas de second resume
         if (TrackingState.isRunning()) {
-            seconds = (SystemClock.elapsedRealtime() - TrackingState.startElapsed()) / 1000;
-            meters = TrackingState.distanceMeters();
+            long seconds = (SystemClock.elapsedRealtime() - TrackingState.startElapsed()) / 1000;
+            double meters = TrackingState.distanceMeters();
+            int destination = TrackingState.destinationId();
             SessionDb db = new SessionDb(this);
-            db.insert(TrackingState.startWallClock(), seconds, meters);
+            db.insert(TrackingState.startWallClock(), seconds, meters, destination);
             db.close();
-            Log.d(TAG, "Session enregistree : " + seconds + " s, " + Math.round(meters) + " m");
-            TrackingState.stop();
-        }
+            Log.d(TAG, "Session enregistree : " + seconds + " s, " + Math.round(meters) + " m"
+                    + (arrived ? ", arrivee au lieu " + destination : ""));
+            TrackingState.stop(arrived);
 
-        sendBroadcast(new Intent(BROADCAST_UPDATE)
-                .setPackage(getPackageName())
-                .putExtra(EXTRA_RUNNING, false)
-                .putExtra(EXTRA_METERS, meters)
-                .putExtra(EXTRA_SECONDS, seconds));
+            sendBroadcast(new Intent(BROADCAST_UPDATE)
+                    .setPackage(getPackageName())
+                    .putExtra(EXTRA_RUNNING, false)
+                    .putExtra(EXTRA_ARRIVED, arrived)
+                    .putExtra(EXTRA_DESTINATION, destination)
+                    .putExtra(EXTRA_METERS, meters)
+                    .putExtra(EXTRA_SECONDS, seconds));
+        }
 
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();
@@ -378,7 +420,7 @@ public class TrackingService extends Service {
                 .setSmallIcon(R.drawable.ic_pin)
                 .setColor(ContextCompat.getColor(this, R.color.yellow))
                 .setContentTitle(getString(R.string.notif_title))
-                .setContentText(getString(R.string.notif_text))
+                .setContentText(notificationText())
                 .setSubText(distance)
                 .setWhen(startWall)
                 .setShowWhen(true)
@@ -390,6 +432,14 @@ public class TrackingService extends Service {
                 .setContentIntent(openPending)
                 .addAction(R.drawable.ic_close, getString(R.string.notif_stop), stopPending)
                 .build();
+    }
+
+    /** "En route vers la Bibliotheque" avec une destination, sinon le texte du suivi libre */
+    private String notificationText() {
+        Place destination = Places.byId(TrackingState.destinationId());
+        return destination != null
+                ? getString(R.string.notif_text_to, getString(destination.name))
+                : getString(R.string.notif_text);
     }
 
     @Override

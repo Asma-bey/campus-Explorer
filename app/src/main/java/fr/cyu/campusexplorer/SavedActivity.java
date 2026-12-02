@@ -112,6 +112,12 @@ public class SavedActivity extends BaseActivity {
         for (SessionDb.Session session : sessions) {
             View item = getLayoutInflater().inflate(R.layout.item_session, list, false);
             ((TextView) item.findViewById(R.id.session_date)).setText(format.format(new Date(session.startTime)));
+            // "Parcours vers Bibliotheque" si le parcours avait un point d'arrivee
+            Place arrival = Places.byId(session.destinationId);
+            if (arrival != null) {
+                ((TextView) item.findViewById(R.id.session_title)).setText(
+                        getString(R.string.session_to, getString(arrival.name)));
+            }
             ((TextView) item.findViewById(R.id.session_duration)).setText(getString(R.string.session_duration,
                     session.durationSeconds / 60, session.durationSeconds % 60));
             ((TextView) item.findViewById(R.id.session_distance)).setText(
