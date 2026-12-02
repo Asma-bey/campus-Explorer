@@ -22,6 +22,10 @@ public final class TrackingState {
     /** instant du depart, en heure murale, pour l'historique */
     private static long startWallClock;
     private static double distanceMeters;
+    /** lieu d'arrivee du parcours (id de Places), -1 pour un suivi libre sans destination */
+    private static int destinationId = -1;
+    /** lieu atteint par le dernier parcours, -1 sinon ; lu une seule fois par la carte */
+    private static int arrivedId = -1;
     /** trace du parcours : des paires {latitude, longitude} */
     private static final List<double[]> points = new ArrayList<>();
     /** derniere position recue, meme si elle n'a pas ajoute de point au trace (point bleu) */
@@ -43,11 +47,14 @@ public final class TrackingState {
      *
      * @param elapsed   SystemClock.elapsedRealtime() au depart (pour la duree et le Chronometer)
      * @param wallClock System.currentTimeMillis() au depart (pour la date dans l'historique)
+     * @param destination id du lieu d'arrivee, -1 sans destination
      */
-    static synchronized void start(long elapsed, long wallClock) {
+    static synchronized void start(long elapsed, long wallClock, int destination) {
         running = true;
         startElapsed = elapsed;
         startWallClock = wallClock;
+        destinationId = destination;
+        arrivedId = -1;
         distanceMeters = 0;
         points.clear();
         position = null;
@@ -67,9 +74,15 @@ public final class TrackingState {
         position = new double[]{lat, lng};
     }
 
-    /** Fin de session : l'etat est vide (le resume a deja ete enregistre dans SQLite). */
-    static synchronized void stop() {
+    /**
+     * Fin de session : l'etat est vide (le resume a deja ete enregistre dans SQLite).
+     *
+     * @param arrived true si la session s'arrete parce que l'utilisateur a atteint sa destination
+     */
+    static synchronized void stop(boolean arrived) {
+        arrivedId = arrived ? destinationId : -1;
         running = false;
+        destinationId = -1;
         points.clear();
         position = null;
     }
@@ -84,6 +97,21 @@ public final class TrackingState {
         return meters < 1000
                 ? context.getString(R.string.tracking_m, (int) meters)
                 : context.getString(R.string.tracking_km, meters / 1000);
+    }
+
+    /** lieu d'arrivee de la session en cours, -1 si aucune destination */
+    public static synchronized int destinationId() {
+        return destinationId;
+    }
+
+    /**
+     * Lieu atteint par le dernier parcours, ou -1. La valeur est effacee apres lecture : si la
+     * carte etait cachee a l'arrivee (ecran eteint), elle l'apprend dans onResume, une seule fois.
+     */
+    public static synchronized int takeArrival() {
+        int id = arrivedId;
+        arrivedId = -1;
+        return id;
     }
 
     public static synchronized boolean isRunning() {

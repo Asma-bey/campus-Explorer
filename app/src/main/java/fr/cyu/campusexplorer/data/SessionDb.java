@@ -11,19 +11,21 @@ import java.util.List;
 
 /**
  * Historique des parcours dans une base SQLite (meme construction que EventDbHelper au TP2).
- * Une ligne = le resume d'une session de suivi : debut, duree, distance.
+ * Une ligne = le resume d'une session de suivi : debut, duree, distance, lieu d'arrivee.
  * Les positions elles-memes ne sont pas gardees : la vie privee reste simple.
  */
 public class SessionDb extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "sessions.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     static final String TABLE = "SESSIONS";
     static final String ID = "ID";
     static final String START = "START_TIME";
     static final String DURATION = "DURATION_S";
     static final String DISTANCE = "DISTANCE_M";
+    /** id du lieu d'arrivee (Places), -1 pour un suivi libre */
+    static final String DESTINATION = "DESTINATION_ID";
 
     /** un parcours termine */
     public static class Session {
@@ -32,12 +34,15 @@ public class SessionDb extends SQLiteOpenHelper {
         public final long startTime;
         public final long durationSeconds;
         public final double distanceMeters;
+        /** lieu d'arrivee, -1 si le parcours n'avait pas de destination */
+        public final int destinationId;
 
-        Session(long id, long startTime, long durationSeconds, double distanceMeters) {
+        Session(long id, long startTime, long durationSeconds, double distanceMeters, int destinationId) {
             this.id = id;
             this.startTime = startTime;
             this.durationSeconds = durationSeconds;
             this.distanceMeters = distanceMeters;
+            this.destinationId = destinationId;
         }
     }
 
@@ -56,29 +61,36 @@ public class SessionDb extends SQLiteOpenHelper {
                 + ID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + START + " INTEGER NOT NULL, "
                 + DURATION + " INTEGER NOT NULL, "
-                + DISTANCE + " REAL NOT NULL)");
+                + DISTANCE + " REAL NOT NULL, "
+                + DESTINATION + " INTEGER NOT NULL DEFAULT -1)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // version 1 seulement pour l'instant ; une version 2 ferait un ALTER TABLE pour
-        // garder l'historique
+        // version 2 : ajout du lieu d'arrivee. ALTER TABLE garde les parcours deja enregistres,
+        // qui recoivent -1 (pas de destination)
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN " + DESTINATION + " INTEGER NOT NULL DEFAULT -1");
+        }
     }
 
     /**
      * Enregistre le resume d'un parcours (appele par TrackingService.finishSession).
-     * Equivalent SQL : INSERT INTO SESSIONS (START_TIME, DURATION_S, DISTANCE_M) VALUES (?, ?, ?)
+     * Equivalent SQL : INSERT INTO SESSIONS (START_TIME, DURATION_S, DISTANCE_M, DESTINATION_ID)
+     * VALUES (?, ?, ?, ?)
      *
      * @param startTime       debut, en millisecondes depuis 1970
      * @param durationSeconds duree du parcours
      * @param distanceMeters  distance parcourue
+     * @param destinationId   lieu d'arrivee, -1 sans destination
      * @return l'ID de la nouvelle ligne, ou -1 en cas d'erreur
      */
-    public long insert(long startTime, long durationSeconds, double distanceMeters) {
+    public long insert(long startTime, long durationSeconds, double distanceMeters, int destinationId) {
         ContentValues row = new ContentValues();
         row.put(START, startTime);
         row.put(DURATION, durationSeconds);
         row.put(DISTANCE, distanceMeters);
+        row.put(DESTINATION, destinationId);
         return getWritableDatabase().insert(TABLE, null, row);
     }
 
@@ -98,7 +110,8 @@ public class SessionDb extends SQLiteOpenHelper {
                         c.getLong(c.getColumnIndexOrThrow(ID)),
                         c.getLong(c.getColumnIndexOrThrow(START)),
                         c.getLong(c.getColumnIndexOrThrow(DURATION)),
-                        c.getDouble(c.getColumnIndexOrThrow(DISTANCE))));
+                        c.getDouble(c.getColumnIndexOrThrow(DISTANCE)),
+                        c.getInt(c.getColumnIndexOrThrow(DESTINATION))));
             }
         }
         return sessions;

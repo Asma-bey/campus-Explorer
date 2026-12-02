@@ -26,6 +26,7 @@
     var trackUnder = null;    // trait noir large sous le trace
     var trackLine = null;     // trait jaune du trace
     var trackPoints = [];     // points retenus par le service : [[lat, lng], ...]
+    var startMarker = null;   // point de depart du parcours (premier point du trace)
     var tracking = false;     // un suivi est en cours
     var following = false;    // la carte suit l'utilisateur (mode navigation)
     var routeUnder = null;    // bord blanc de l'itineraire
@@ -68,6 +69,7 @@
 
     /** le trace + un dernier segment jusqu'au point bleu, pour que la ligne colle a l'utilisateur */
     function drawTrack() {
+        drawStart();
         var points = trackPoints.slice();
         if (tracking && userPosition && points.length) points.push(userPosition);
         if (!points.length) {
@@ -88,6 +90,26 @@
         } else {
             trackUnder.setLatLngs(points);
             trackLine.setLatLngs(points);
+        }
+    }
+
+    /** rond vert au depart du parcours ; l'arrivee est le marqueur du lieu, mis en avant */
+    function drawStart() {
+        if (!trackPoints.length) {
+            if (startMarker) {
+                map.removeLayer(startMarker);
+                startMarker = null;
+            }
+            return;
+        }
+        if (!startMarker) {
+            startMarker = L.marker(trackPoints[0], {
+                icon: L.divIcon({ className: "start-marker", html: '<div class="start"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+                interactive: false,
+                keyboard: false
+            }).addTo(map);
+        } else {
+            startMarker.setLatLng(trackPoints[0]);
         }
     }
 

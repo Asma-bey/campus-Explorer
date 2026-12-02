@@ -85,6 +85,8 @@
     <string name="saved_history">Mes derniers parcours</string>
     <string name="saved_history_empty">Aucun parcours pour l\'instant. Lancez « Démarrer le suivi » depuis la carte.</string>
     <string name="session_title">Parcours du campus</string>
+    <!-- un parcours enregistre vers un lieu -->
+    <string name="session_to">Parcours vers %1$s</string>
     <string name="session_duration">%1$d min %2$02d s</string>
     <string name="session_active_title">Suivi en cours</string>
     <string name="session_active_text">Votre parcours est enregistré en arrière-plan.</string>
@@ -94,6 +96,7 @@
     <string name="channel_description">Notification affichée pendant l\'enregistrement d\'un parcours.</string>
     <string name="notif_title">Suivi de localisation actif</string>
     <string name="notif_text">Votre parcours sur le campus est en cours d\'enregistrement.</string>
+    <string name="notif_text_to">En route vers %1$s : votre parcours est enregistré.</string>
     <string name="notif_stop">ARRÊTER</string>
 
     <!-- guidage vers un lieu -->
@@ -109,6 +112,13 @@
     <!-- "450 m · arrivée 14:32" -->
     <string name="nav_info">%1$s · arrivée %2$s</string>
     <string name="nav_arrived">Vous êtes arrivé : %1$s</string>
+    <!-- parcours : depart = position actuelle, arrivee = un lieu choisi -->
+    <string name="trip_choose_title">Où allez-vous ?</string>
+    <string name="trip_free">Sans destination (suivi libre)</string>
+    <!-- "Bibliothèque · 350 m" -->
+    <string name="trip_item">%1$s · %2$s</string>
+    <!-- "Vous êtes arrivé à Bibliothèque : 350 m en 5 min" -->
+    <string name="trip_arrived">Vous êtes arrivé à %1$s : %2$s en %3$d min</string>
     <!-- "Tournez à gauche sur Rue X" -->
     <string name="nav_onto">%1$s sur %2$s</string>
     <string name="nav_head">Allez vers %1$s</string>

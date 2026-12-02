@@ -2,6 +2,7 @@ package fr.cyu.campusexplorer;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -156,6 +157,8 @@ public class MapActivity extends BaseActivity {
     private TextView guideDetail;
     private TextView guideMinutes;
     private TextView guideInfo;
+    /** lieu d'arrivee du prochain suivi (-1 : suivi libre), lu par startTrackingService */
+    private int tripDestinationId = -1;
 
     /* ====================================================================================
      * Cycle de vie
@@ -220,9 +223,28 @@ public class MapActivity extends BaseActivity {
             startLocationUpdates();
         }
         updateOfflineBanner();
+        resumeTrip();
         refreshTrackingUi();
         refreshOverlays();
         if (selected != null) showSheet(selected, false);
+    }
+
+    /**
+     * Le parcours a pu changer pendant que la carte etait cachee :
+     *  - arrivee atteinte ecran eteint (le message du service n'a pas ete recu) -> fin du guidage ;
+     *  - carte recreee pendant un parcours (Android l'avait detruite) -> on reprend le guidage.
+     */
+    private void resumeTrip() {
+        int arrivedId = TrackingState.takeArrival();
+        if (destination != null && destination.id == arrivedId) {
+            Place reached = destination;
+            stopGuidance();
+            js("CampusMap.setTracking(false)");
+            showToast(getString(R.string.nav_arrived, getString(reached.name)), 4000);
+        } else if (destination == null && TrackingState.isRunning()) {
+            Place trip = Places.byId(TrackingState.destinationId());
+            if (trip != null && hasLocationPermission()) showGuidance(trip);
+        }
     }
 
     @Override
@@ -907,23 +929,75 @@ public class MapActivity extends BaseActivity {
      * ==================================================================================== */
 
     private void setupTracking() {
-        startTrackingButton.setOnClickListener(v -> withLocationPermission(() -> {
-            setWantsLocation(true);
-            startLocationUpdates();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
-            } else {
-                startTrackingService();
-            }
-        }));
+        // "Demarrer le suivi" : depart = position actuelle, puis l'utilisateur choisit l'arrivee
+        startTrackingButton.setOnClickListener(v -> withLocationPermission(this::chooseDestination));
 
-        findViewById(R.id.tracking_stop).setOnClickListener(v ->
-                Dialogs.confirm(this, R.drawable.ic_route, R.color.black, R.color.stop_icon_bg,
-                        R.string.dialog_stop_title, R.string.dialog_stop_text,
-                        R.string.dialog_stop, R.string.dialog_keep,
-                        () -> TrackingService.stop(this)));
+        findViewById(R.id.tracking_stop).setOnClickListener(v -> confirmStopTracking());
+    }
+
+    private void confirmStopTracking() {
+        Dialogs.confirm(this, R.drawable.ic_route, R.color.black, R.color.stop_icon_bg,
+                R.string.dialog_stop_title, R.string.dialog_stop_text,
+                R.string.dialog_stop, R.string.dialog_keep,
+                () -> TrackingService.stop(this));
+    }
+
+    /**
+     * "Ou allez-vous ?" : la liste des lieux, la plus proche en premier, et en tete un suivi
+     * libre sans destination. Choisir un lieu lance le guidage ET le suivi vers ce lieu.
+     */
+    private void chooseDestination() {
+        List<Place> places = new ArrayList<>(Places.all());
+        if (lastLocation != null) {
+            double lat = lastLocation.getLatitude();
+            double lng = lastLocation.getLongitude();
+            places.sort((a, b) -> Float.compare(distanceTo(lat, lng, a), distanceTo(lat, lng, b)));
+        }
+        String[] items = new String[places.size() + 1];
+        items[0] = getString(R.string.trip_free);
+        for (int i = 0; i < places.size(); i++) {
+            Place p = places.get(i);
+            items[i + 1] = lastLocation == null ? getString(p.name)
+                    : getString(R.string.trip_item, getString(p.name), TrackingState.formatDistance(this,
+                    rounded(distanceTo(lastLocation.getLatitude(), lastLocation.getLongitude(), p))));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.trip_choose_title)
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        beginTracking(-1);
+                    } else {
+                        startGuidance(places.get(which - 1));
+                    }
+                })
+                .setNegativeButton(R.string.dialog_not_now, null)
+                .show();
+    }
+
+    private static float distanceTo(double lat, double lng, Place place) {
+        float[] d = new float[1];
+        Location.distanceBetween(lat, lng, place.lat, place.lng, d);
+        return d[0];
+    }
+
+    /**
+     * Lance le service de suivi (permission de localisation deja accordee).
+     * Sur Android 13+, la question des notifications passe d'abord ; sa reponse appelle
+     * startTrackingService, qui relit la destination dans tripDestinationId.
+     *
+     * @param destinationId lieu d'arrivee, -1 pour un suivi libre
+     */
+    private void beginTracking(int destinationId) {
+        tripDestinationId = destinationId;
+        setWantsLocation(true);
+        startLocationUpdates();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            startTrackingService();
+        }
     }
 
     /**
@@ -940,7 +1014,7 @@ public class MapActivity extends BaseActivity {
         // la carte suit l'utilisateur des le depart ; glisser la carte du doigt arrete de suivre
         js("CampusMap.setTracking(true)");
         if (lastLocation != null) js("CampusMap.follow()");
-        TrackingService.start(this);
+        TrackingService.start(this, tripDestinationId);
         // l'etat du service est pret des que onStartCommand a tourne ; on rafraichit juste apres
         handler.postDelayed(this::refreshTrackingUi, 300);
     }
@@ -974,11 +1048,21 @@ public class MapActivity extends BaseActivity {
             } else {
                 // le trace reste affiche jusqu'au prochain suivi, la carte arrete de suivre
                 js("CampusMap.setTracking(false)");
-                refreshTrackingUi();
                 double meters = intent.getDoubleExtra(TrackingService.EXTRA_METERS, 0);
                 long minutes = Math.round(intent.getLongExtra(TrackingService.EXTRA_SECONDS, 0) / 60.0);
-                showToast(getString(R.string.tracking_summary,
-                        TrackingState.formatDistance(MapActivity.this, meters), minutes), 4000);
+                String distance = TrackingState.formatDistance(MapActivity.this, meters);
+                Place reached = Places.byId(intent.getIntExtra(TrackingService.EXTRA_DESTINATION, -1));
+                // un parcours vers un lieu : son guidage s'arrete avec lui (arrivee ou bouton STOP)
+                if (reached != null) {
+                    TrackingState.takeArrival();   // deja traitee ici, onResume ne la refera pas
+                    stopGuidance();
+                }
+                refreshTrackingUi();
+                if (reached != null && intent.getBooleanExtra(TrackingService.EXTRA_ARRIVED, false)) {
+                    showToast(getString(R.string.trip_arrived, getString(reached.name), distance, minutes), 5000);
+                } else {
+                    showToast(getString(R.string.tracking_summary, distance, minutes), 4000);
+                }
             }
         }
     };
@@ -1015,7 +1099,14 @@ public class MapActivity extends BaseActivity {
      */
 
     private void setupGuidance() {
-        findViewById(R.id.guide_stop).setOnClickListener(v -> stopGuidance());
+        // pendant un parcours vers ce lieu, arreter le guidage arrete aussi le suivi (avec confirmation)
+        findViewById(R.id.guide_stop).setOnClickListener(v -> {
+            if (isTripRunning()) {
+                confirmStopTracking();
+            } else {
+                stopGuidance();
+            }
+        });
         // le panneau de guidage est plus haut que la recherche : on descend les boutons de la
         // carte juste en dessous, chaque fois que sa taille ou sa visibilite change
         guidancePanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> placeControls());
@@ -1028,35 +1119,50 @@ public class MapActivity extends BaseActivity {
         mapControls.setTranslationY(Math.max(0, overlap));
     }
 
-    /** "Y aller" : guide l'utilisateur jusqu'a ce lieu */
+    /**
+     * "Y aller" : un parcours de la position actuelle (depart) jusqu'a ce lieu (arrivee).
+     * Le guidage montre le chemin ; le suivi enregistre la marche et s'arrete a l'arrivee.
+     */
     private void startGuidance(Place place) {
         withLocationPermission(() -> {
-            setWantsLocation(true);
-            destination = place;
-            guidance = null;
-            routeRequest++;          // une reponse en attente pour un autre lieu sera ignoree
-            routePending = false;
-            selected = null;         // la fiche se ferme, le marqueur du lieu reste en avant
-            js("CampusMap.select(" + place.id + ", false)");
-            js("CampusMap.clearRoute()");
-            hideKeyboard();
-
-            guideDestination.setText(getString(R.string.nav_to, getString(place.name))
-                    .toUpperCase(Locale.getDefault()));
-            guideArrow.setImageResource(R.drawable.ic_route);
-            guideArrow.setRotation(0);
-            guideInstruction.setText(lastLocation != null ? R.string.nav_computing : R.string.nav_waiting);
-            guideDetail.setText("");
-            guideMinutes.setText("");
-            guideInfo.setText("");
-            refreshOverlays();
-
-            startLocationUpdates();
-            // position deja connue : on calcule tout de suite, sinon a la premiere position
-            if (lastLocation != null) {
-                requestRoute(lastLocation.getLatitude(), lastLocation.getLongitude());
-            }
+            showGuidance(place);
+            if (!TrackingState.isRunning()) beginTracking(place.id);
         });
+    }
+
+    /** true si le suivi en cours a pour arrivee le lieu du guidage */
+    private boolean isTripRunning() {
+        return destination != null && TrackingState.isRunning()
+                && TrackingState.destinationId() == destination.id;
+    }
+
+    /** panneau de guidage vers ce lieu ; l'itineraire part de la prochaine position connue */
+    private void showGuidance(Place place) {
+        setWantsLocation(true);
+        destination = place;
+        guidance = null;
+        routeRequest++;          // une reponse en attente pour un autre lieu sera ignoree
+        routePending = false;
+        selected = null;         // la fiche se ferme, le marqueur du lieu reste en avant
+        js("CampusMap.select(" + place.id + ", false)");
+        js("CampusMap.clearRoute()");
+        hideKeyboard();
+
+        guideDestination.setText(getString(R.string.nav_to, getString(place.name))
+                .toUpperCase(Locale.getDefault()));
+        guideArrow.setImageResource(R.drawable.ic_route);
+        guideArrow.setRotation(0);
+        guideInstruction.setText(lastLocation != null ? R.string.nav_computing : R.string.nav_waiting);
+        guideDetail.setText("");
+        guideMinutes.setText("");
+        guideInfo.setText("");
+        refreshOverlays();
+
+        startLocationUpdates();
+        // position deja connue : on calcule tout de suite, sinon a la premiere position
+        if (lastLocation != null) {
+            requestRoute(lastLocation.getLatitude(), lastLocation.getLongitude());
+        }
     }
 
     private void stopGuidance() {
@@ -1123,6 +1229,11 @@ public class MapActivity extends BaseActivity {
 
         Guidance.Progress p = guidance.update(lat, lng);
         if (p.arrived) {
+            if (isTripRunning()) {
+                // le service enregistre le parcours ; son message de fin arrete le guidage
+                TrackingService.arrive(this);
+                return;
+            }
             Place reached = destination;
             stopGuidance();
             showToast(getString(R.string.nav_arrived, getString(reached.name)), 4000);
