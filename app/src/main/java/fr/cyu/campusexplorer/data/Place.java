@@ -6,13 +6,11 @@ import androidx.annotation.StringRes;
 
 import fr.cyu.campusexplorer.R;
 
-/**
- * Un point d'interet du campus. Les lieux sont fixes (classe Places) :
- * pas de base distante, comme le prevoit la declaration du projet.
- */
+
 public class Place {
 
-    /** Les categories des filtres de la carte. "key" est aussi envoye au JavaScript de la carte. */
+    /** Les categories des filtres de la carte.
+     * "key" est aussi envoye au JavaScript de la carte. */
     public enum Category {
         BUILDINGS("buildings", R.drawable.ic_building, R.color.black, R.color.cyan_soft),
         LIBRARY("library", R.drawable.ic_book, R.color.yellow, R.color.yellow_soft),

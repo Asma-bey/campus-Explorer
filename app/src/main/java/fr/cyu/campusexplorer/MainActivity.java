@@ -3,6 +3,7 @@ package fr.cyu.campusexplorer;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.GridLayout;
@@ -12,6 +13,7 @@ import android.widget.TextView;
 
 import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
+import androidx.core.splashscreen.SplashScreen;
 
 import java.util.List;
 
@@ -22,10 +24,24 @@ import fr.cyu.campusexplorer.data.Places;
  */
 public class MainActivity extends BaseActivity {
 
+    /** l'ecran de lancement reste au moins ce temps, sinon il disparait avant qu'on le voie */
+    private static final long SPLASH_MIN_MS = 700;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // AVANT super.onCreate : affiche l'ecran de lancement jaune, puis applique le theme de l'accueil
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        if (savedInstanceState == null) {
+            // seulement au lancement, pas apres une rotation de l'ecran
+            long shownAt = SystemClock.uptimeMillis();
+            splash.setKeepOnScreenCondition(() -> SystemClock.uptimeMillis() - shownAt < SPLASH_MIN_MS);
+        }
         super.onCreate(savedInstanceState);
+<<<<<<< HEAD
          // Charge la mise en page de l'écran d'accueil.
+=======
+        // le layout XML devient l'arbre de vues de l'ecran ; findViewById y retrouve les vues par id
+>>>>>>> 58db27830474fe0a17b923897109db5f9a819ca2
         setContentView(R.layout.activity_main);
             // Ajuste l'écran pour que son contenu ne passe pas sous les barres système.
         applySystemBarInsets(findViewById(R.id.root), findViewById(R.id.bottom_nav));
@@ -57,12 +73,24 @@ public class MainActivity extends BaseActivity {
         addCategory(grid, inflater, Place.Category.SERVICES, R.string.cat_services_long, 3);
     }
 
+<<<<<<< HEAD
        /*Crée une carte de catégorie et la place dans la grille.Son apparence et son comportement dépendent de la catégorie choisie.
      */
 
     private void addCategory(GridLayout grid, LayoutInflater inflater, Place.Category category,
                              @StringRes int label, int index) {
            // Crée une carte à partir du layout XML, sans l'ajouter tout de suite à la grille.                      
+=======
+    /**
+     * Cree une carte de categorie a partir de item_category.xml et la place dans la grille.
+     *
+     * @param index position 0 a 3 : ligne = index / 2, colonne = index % 2 (grille 2 x 2)
+     */
+    private void addCategory(GridLayout grid, LayoutInflater inflater, Place.Category category,
+                             @StringRes int label, int index) {
+        // inflate(layout, parent, false) : la vue prend les parametres du parent sans y etre
+        // encore ajoutee ; on l'ajoute nous-memes avec grid.addView a la fin
+>>>>>>> 58db27830474fe0a17b923897109db5f9a819ca2
         View card = inflater.inflate(R.layout.item_category, grid, false);
          // Affiche le nom et l'icône correspondant à la catégorie.
         ((TextView) card.findViewById(R.id.category_label)).setText(label);
@@ -73,6 +101,7 @@ public class MainActivity extends BaseActivity {
                 ColorStateList.valueOf(ContextCompat.getColor(this, soft[index])));
 
         // 2 colonnes de largeur egale, 9dp d'ecart (gap: 9px)
+        // conversion dp -> pixels : pixels = dp x densite de l'ecran (ex. 9 x 2,625 = 24 px)
         int gap = Math.round(9 * getResources().getDisplayMetrics().density);
            // Place les cartes sur deux colonnes de même largeur.
         // La division donne la ligne et le modulo donne la colonne.
@@ -115,8 +144,18 @@ public class MainActivity extends BaseActivity {
         }
     }
 
+<<<<<<< HEAD
     /*Intent explicite vers la carte. L'identifiant du lieu (ou la categorie) voyage.Ouvre la carte en lui transmettant éventuellement une catégorie ou un lieu précis.Ces informations permettront à MapActivity d'adapter ce qu'elle affiche.*/
 
+=======
+    /**
+     * Intent explicite vers la carte. L'identifiant du lieu (ou la categorie) voyage
+     * dans les extras, comme le prevoit la declaration du projet.
+     *
+     * @param category categorie a filtrer, ou null pour toutes ; lue par MapActivity.handleIntent
+     * @param placeId  lieu dont ouvrir la fiche, ou -1 pour aucun
+     */
+>>>>>>> 58db27830474fe0a17b923897109db5f9a819ca2
     private void openMap(Place.Category category, int placeId) {
             // Prépare la navigation vers l'écran de la carte.
         Intent intent = new Intent(this, MapActivity.class);
